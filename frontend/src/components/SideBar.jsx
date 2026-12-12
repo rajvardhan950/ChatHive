@@ -29,7 +29,7 @@ function SideBar() {
 
     const handlesearch=async ()=>{
         try{
-            let result=await axios.get(`${serverUrl}/api/user/search?query=${input}`,
+            let result=await axios.get(`${serverUrl}/api/user/search?query=${encodeURIComponent(input)}`)
                 {withCredentials:true})
                 dispatch(setSearchData(result.data))
                 
@@ -39,11 +39,10 @@ function SideBar() {
             console.log(error)
         }
     }
-    useEffect(()=>{
-        if(input){
-         handlesearch()
-        }
-     
+        useEffect(()=>{
+        if(!input) return
+        const t = setTimeout(handlesearch, 300)
+        return ()=>clearTimeout(t)
     },[input])
   return (
     <div className={`lg:w-[30%] w-full h-full bg-slate-200 overflow-hidden lg:block relative ${!selectedUser?"block":"hidden"} `}>
