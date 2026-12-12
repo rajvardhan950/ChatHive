@@ -18,16 +18,13 @@ function SideBar() {
     let dispatch=useDispatch()
     let navigate=useNavigate()
 
-    const handleLogOut=async ()=>{
-        try{
-            let result=await axios.get(`${serverUrl}/api/auth/logout`,
-                {withCredentials:true})
-                dispatch(setUserData(null))
-                dispatch(setOtherUsers(null))
-                navigate("/login")
-        }catch(error){
-            console.log(error)
-        }
+        const handleLogOut = () => {
+        localStorage.removeItem("token")
+        dispatch(setUserData(null))
+        dispatch(setOtherUsers(null))
+        dispatch(setSelectedUser(null))
+        navigate("/login")
+    }
     }
 
     const handlesearch=async ()=>{
