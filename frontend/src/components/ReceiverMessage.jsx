@@ -22,8 +22,8 @@ function ReceiverMessage({image,message}) {
           <div ref={scroll} className="w-fit max-w-[500px] px-[20px] py-[10px] bg-white text-gray-800 border border-primary-light
         text-[19px] rounded-tl-none rounded-2xl relative left-0  shadow-gray-500 
         shadow-lg gap-[10px] flex flex-col">
-            {image && (<img src={image} alt=" "className="w-[150px] rounded-lg"
-            onLoad={handleImageScroll}/>)}
+            {image && (<a href={image} target="_blank" rel="noreferrer"><img src={image} alt=" " className="w-[150px] rounded-lg"
+onLoad={handleImageScroll}/></a>)}
             {message && <span>{message}</span>}
           </div>
           
