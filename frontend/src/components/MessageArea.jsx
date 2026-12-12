@@ -13,7 +13,7 @@ import ReceiverMessage from './ReceiverMessage';
 import axios from 'axios';
 import { serverUrl } from '../main';
 import { useRef } from 'react';
-import { setMessages, addMessage } from '../redux/messageSlice';
+import { setMessages, addMessage, updateMessage, markMessagesStatus } from '../redux/messageSlice';
 
 
 function MessageArea() {
@@ -23,8 +23,50 @@ function MessageArea() {
   let [input,setInput]=useState("")
   let [frontendImage,setFrontendImage]=useState(null)
   let [backendImage,setBackendImage]=useState(null)
+  let [isTypingNow,setIsTypingNow]=useState(false)
   let image=useRef()
+  let typingTimeout=useRef(null)
+  let hideTypingTimeout=useRef(null)
+  let iAmTyping=useRef(false)
   let {messages}=useSelector(state=>state.message)
+
+  // receiver ne chat dekh li -> sender ke messages "seen"
+  const markSeen=async(senderId)=>{
+    try{
+      await axios.put(`${serverUrl}/api/message/seen/${senderId}`)
+    }catch(error){
+      console.log(error)
+    }
+  }
+
+  const stopMyTyping=()=>{
+    clearTimeout(typingTimeout.current)
+    if(iAmTyping.current && socket && selectedUser){
+      socket.emit("stopTyping",{to:selectedUser._id})
+    }
+    iAmTyping.current=false
+  }
+
+  const handleInputChange=(e)=>{
+    setInput(e.target.value)
+    if(!socket || !selectedUser) return
+    if(!iAmTyping.current){
+      socket.emit("typing",{to:selectedUser._id})
+      iAmTyping.current=true
+    }
+    clearTimeout(typingTimeout.current)
+    typingTimeout.current=setTimeout(stopMyTyping,1500)
+  }
+
+  const handleDelete=async(id)=>{
+    if(!window.confirm("Ye message sabke liye delete kar dein?")) return
+    try{
+      let result=await axios.delete(`${serverUrl}/api/message/${id}`)
+      dispatch(updateMessage(result.data))
+    }catch(error){
+      console.log(error)
+    }
+  }
 
    const handleImage=(e)=>{
     let file=e.target.files[0]
@@ -44,6 +86,7 @@ function MessageArea() {
         }
 let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}`, formData)
     dispatch(addMessage(result.data));    
+    stopMyTyping()
     setInput("")
     setFrontendImage(null)
     setBackendImage(null)
@@ -56,18 +99,70 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     setInput(prevInput=>prevInput+emojiData.emoji)
     setShowPicker(false)
   }
- useEffect(() => {
-  if (!socket) return;
-
-  const handleNewMessage = (mess) => {
-    if (mess.sender === selectedUser?._id) {
-      dispatch(addMessage(mess));
+  // chat badalne par typing state reset + cleanup
+  useEffect(()=>{
+    setIsTypingNow(false)
+    return ()=>{
+      clearTimeout(typingTimeout.current)
+      if(iAmTyping.current && socket && selectedUser?._id){
+        socket.emit("stopTyping",{to:selectedUser._id})
+      }
+      iAmTyping.current=false
     }
-  };
+  },[selectedUser?._id])
 
-  socket.on("newMessage", handleNewMessage);
-  return () => socket.off("newMessage", handleNewMessage);
-}, [socket, selectedUser?._id, dispatch]);
+  // chat kholte hi (ya tab wapas visible hote hi) messages "seen" mark karo
+  useEffect(()=>{
+    if(!selectedUser?._id) return
+    const seenIfVisible=()=>{
+      if(document.visibilityState==="visible") markSeen(selectedUser._id)
+    }
+    seenIfVisible()
+    document.addEventListener("visibilitychange",seenIfVisible)
+    return ()=>document.removeEventListener("visibilitychange",seenIfVisible)
+  },[selectedUser?._id])
+
+  // saare realtime events
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleNewMessage = (mess) => {
+      if (mess.sender === selectedUser?._id) {
+        dispatch(addMessage(mess));
+        setIsTypingNow(false)
+        if (document.visibilityState === "visible") markSeen(mess.sender)
+      }
+    };
+    const handleTyping = ({ from }) => {
+      if (from !== selectedUser?._id) return
+      setIsTypingNow(true)
+      clearTimeout(hideTypingTimeout.current)
+      hideTypingTimeout.current = setTimeout(() => setIsTypingNow(false), 4000)
+    };
+    const handleStopTyping = ({ from }) => {
+      if (from !== selectedUser?._id) return
+      clearTimeout(hideTypingTimeout.current)
+      setIsTypingNow(false)
+    };
+    const handleSeen = ({ by }) => dispatch(markMessagesStatus({ receiver: by, status: "seen" }));
+    const handleDelivered = ({ to }) => dispatch(markMessagesStatus({ receiver: to, status: "delivered" }));
+    const handleDeleted = (msg) => dispatch(updateMessage(msg));
+
+    socket.on("newMessage", handleNewMessage);
+    socket.on("typing", handleTyping);
+    socket.on("stopTyping", handleStopTyping);
+    socket.on("messagesSeen", handleSeen);
+    socket.on("messagesDelivered", handleDelivered);
+    socket.on("messageDeleted", handleDeleted);
+    return () => {
+      socket.off("newMessage", handleNewMessage);
+      socket.off("typing", handleTyping);
+      socket.off("stopTyping", handleStopTyping);
+      socket.off("messagesSeen", handleSeen);
+      socket.off("messagesDelivered", handleDelivered);
+      socket.off("messageDeleted", handleDeleted);
+    };
+  }, [socket, selectedUser?._id, dispatch]);
 
  
   return (
@@ -84,7 +179,10 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
                  bg-white shadow-gray-500 shadow-lg cursor-pointer" >
                   <img src={selectedUser?.image || dp} alt="Profile" className='h-[100%] object-cover'/>
             </div>
-            <h1 className='text-white font-semibold text-[20px]'>{selectedUser?.name || "user"}</h1>
+            <div className='flex flex-col'>
+              <h1 className='text-white font-semibold text-[20px]'>{selectedUser?.name || "user"}</h1>
+              {isTypingNow && <span className='text-white text-[14px] italic'>typing...</span>}
+            </div>
 
       </div>
 
@@ -97,8 +195,8 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
 
           {messages && messages.map((mess)=>(
   mess.sender==userData._id
-    ? <SenderMessage key={mess._id} image={mess.image} message={mess.message}/>
-    : <ReceiverMessage key={mess._id} image={mess.image} message={mess.message}/>
+    ? <SenderMessage key={mess._id} image={mess.image} message={mess.message} status={mess.status} deleted={mess.deleted} createdAt={mess.createdAt} onDelete={()=>handleDelete(mess._id)}/>
+    : <ReceiverMessage key={mess._id} image={mess.image} message={mess.message} deleted={mess.deleted} createdAt={mess.createdAt}/>
 ))}
 
       </div>
@@ -121,7 +219,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
             <input type='file' accept='image/*' ref={image} hidden onChange={handleImage}/>
             <input type='text' className='w-full h-full px-[10px] outline-none border-0 text-[19px]
              text-white bg-transparent placeholder-white' placeholder='Message' 
-             onChange={(e)=>setInput(e.target.value)} value={input}/>
+             onChange={handleInputChange} value={input}/>
             <div onClick={()=>image.current.click()}>
               <FaImages className='w-[25px] h-[25px] text-white cursor-pointer'/>
             </div>

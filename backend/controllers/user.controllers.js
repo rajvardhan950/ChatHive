@@ -32,8 +32,7 @@ export const editProfile = async (req, res) => {
       if (image) updateData.image = image;
     }
 
-    const user = await User.findByIdAndUpdate(req.userId, updateData, { new: true })
-      .select("-password");
+    const user = await User.findByIdAndUpdate(req.userId, updateData, { returnDocument: "after" });
 
     if (!user) {
       return res.status(404).json({
@@ -41,7 +40,9 @@ export const editProfile = async (req, res) => {
       });
     }
 
-    return res.status(200).json(user);
+    // password client ko kabhi nahi jaana chahiye
+    const { password, ...safeUser } = user.toObject();
+    return res.status(200).json(safeUser);
 
   } catch (error) {
     return res.status(500).json({

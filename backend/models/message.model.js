@@ -16,14 +16,26 @@ const messageSchema = new mongoose.Schema(
 
     message: {
       type: String,
-      default:""
+      default: "",
     },
-    image:{
+    image: {
       type: String,
-      default:"",
-    }
-  },{timestamps: true,}
-)
+      default: "",
+    },
+    // sent -> delivered (receiver online) -> seen (receiver ne chat khol ke dekha)
+    status: {
+      type: String,
+      enum: ["sent", "delivered", "seen"],
+      default: "sent",
+    },
+    // "delete for everyone" ke liye soft delete
+    deleted: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  { timestamps: true }
+);
 
 const Message = mongoose.model("Message", messageSchema);
 

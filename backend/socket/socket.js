@@ -3,6 +3,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import { allowedOrigins } from "../config/cors.js";
+import Message from "../models/message.model.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -15,6 +16,28 @@ const userSocketMap = {};
 
 export const getReceiverSocketIds = (userId) =>
   userSocketMap[userId] ? [...userSocketMap[userId]] : [];
+
+// kisi bhi user ke saare sockets ko event bhejna
+const emitToUser = (userId, event, payload) => {
+  if (typeof userId !== "string") return;
+  const ids = getReceiverSocketIds(userId);
+  if (ids.length > 0) io.to(ids).emit(event, payload);
+};
+
+// user online aaya: jo messages "sent" the unhe "delivered" mark karo
+const markPendingAsDelivered = async (userId) => {
+  try {
+    const filter = { receiver: userId, status: "sent" };
+    const senders = await Message.distinct("sender", filter);
+    if (senders.length === 0) return;
+    await Message.updateMany(filter, { status: "delivered" });
+    senders.forEach((senderId) =>
+      emitToUser(String(senderId), "messagesDelivered", { to: userId })
+    );
+  } catch (error) {
+    console.log("markPendingAsDelivered error:", error.message);
+  }
+};
 
 io.use((socket, next) => {
   try {
@@ -33,6 +56,11 @@ io.on("connection", (socket) => {
   if (!userSocketMap[userId]) userSocketMap[userId] = new Set();
   userSocketMap[userId].add(socket.id);
   io.emit("getOnlineUsers", Object.keys(userSocketMap));
+  markPendingAsDelivered(userId);
+
+  // typing indicator
+  socket.on("typing", (data) => emitToUser(data?.to, "typing", { from: userId }));
+  socket.on("stopTyping", (data) => emitToUser(data?.to, "stopTyping", { from: userId }));
 
   socket.on("disconnect", () => {
     userSocketMap[userId]?.delete(socket.id);

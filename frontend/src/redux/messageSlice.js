@@ -12,8 +12,22 @@ const messageSlice = createSlice({
     addMessage: (state, action) => {
       state.messages.push(action.payload);
     },
+    // ek message ko update karo (jaise delete hone par)
+    updateMessage: (state, action) => {
+      const i = state.messages.findIndex((m) => m._id === action.payload._id);
+      if (i !== -1) state.messages[i] = { ...state.messages[i], ...action.payload };
+    },
+    // receiver ke saare messages ka status badlo (delivered / seen)
+    markMessagesStatus: (state, action) => {
+      const { receiver, status } = action.payload;
+      state.messages.forEach((m) => {
+        if (m.receiver !== receiver || m.deleted) return;
+        if (status === "delivered" && m.status === "sent") m.status = "delivered";
+        if (status === "seen" && m.status !== "seen") m.status = "seen";
+      });
+    },
   },
 });
 
-export const { setMessages, addMessage } = messageSlice.actions;
+export const { setMessages, addMessage, updateMessage, markMessagesStatus } = messageSlice.actions;
 export default messageSlice.reducer;
