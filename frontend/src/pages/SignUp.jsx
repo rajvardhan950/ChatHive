@@ -19,18 +19,14 @@ function SignUp() {
     e.preventDefault();
     setLoading(true);
     try {
-      let result = await axios.post(
-        `${serverUrl}/api/auth/signup`,
-        {
-          userName,
-          email,
-          password,
-        },
-        { withCredentials: true },
-      );
+      let result = await axios.post(`${serverUrl}/api/auth/signup`, {
+        userName,
+        email,
+        password,
+      });
       localStorage.setItem("token", result.data.token);
-      dispatch(setUserData(result.data));
-      navigate("/profile")
+      dispatch(setUserData(result.data.user));
+      navigate("/profile");
       setEmail("");
       setPassword("");
       setLoading(false);
@@ -38,7 +34,10 @@ function SignUp() {
     } catch (error) {
       console.log(error);
       setLoading(false);
-      setErr(error?.response?.data?.message);
+      setErr(
+        error?.response?.data?.message ||
+          "Server se connect nahi ho paya, thodi der baad try karo"
+      );
     }
   };
   return (
