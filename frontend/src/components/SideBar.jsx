@@ -12,38 +12,35 @@ import { setOtherUsers, setSearchData, setSelectedUser, setUserData } from '../r
 
 
 function SideBar() {
-    let {userData,otherUsers,selectedUser,onlineUsers,searchData}=useSelector(state=>state.user)
+    let {userData,otherUsers,selectedUser,onlineUsers,searchData,unreadCounts}=useSelector(state=>state.user)
     let [search,setSearch]=useState(false)
     let [input,setInput]=useState("")
     let dispatch=useDispatch()
     let navigate=useNavigate()
 
-        const handleLogOut = () => {
+    const handleLogOut = () => {
         localStorage.removeItem("token")
         dispatch(setUserData(null))
         dispatch(setOtherUsers(null))
         dispatch(setSelectedUser(null))
         navigate("/login")
     }
-    
 
     const handlesearch=async ()=>{
         try{
             let result=await axios.get(`${serverUrl}/api/user/search?query=${encodeURIComponent(input)}`)
-                
-                dispatch(setSearchData(result.data))
-                
-               
-                
+            dispatch(setSearchData(result.data))
         }catch(error){
             console.log(error)
         }
     }
-        useEffect(()=>{
+
+    useEffect(()=>{
         if(!input) return
         const t = setTimeout(handlesearch, 300)
         return ()=>clearTimeout(t)
     },[input])
+
   return (
     <div className={`lg:w-[30%] w-full h-full bg-slate-200 overflow-hidden lg:block relative ${!selectedUser?"block":"hidden"} `}>
         <div className="w-[60px] h-[60px] rounded-full overflow-hidden flex justify-center 
@@ -124,6 +121,11 @@ function SideBar() {
                    shadow-gray-500 shadow-md'></span>}
                 </div>
                    <h1 className='text-gray-800 font-semibold text-[20px]'>{user.name || user.userName}</h1>
+                   {unreadCounts?.[user._id] > 0 && (
+                     <span className='ml-auto mr-[20px] min-w-[26px] h-[26px] px-[8px] rounded-full bg-primary text-white text-[14px] font-bold flex items-center justify-center'>
+                       {unreadCounts[user._id]}
+                     </span>
+                   )}
             </div>
                 ))}
         </div>
@@ -132,6 +134,3 @@ function SideBar() {
 }
 
 export default SideBar
-
-
-
