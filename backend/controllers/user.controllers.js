@@ -75,13 +75,7 @@ let user = await User.find({
     { userName: { $regex: safeQuery, $options: "i" } },
   ],
 }).select("-password");
-         let user = await User.find({
-            _id: { $ne: req.userId },
-            $or:[
-                {name:{$regex:query,$options:"i"}},
-                {userName:{$regex:query,$options:"i"}},
-            ]
-         }).select("-password");
+        
          return res.status(200).json(user)
     }catch(error){
          return res.status(500).json({message:`search users error ${error}`})
