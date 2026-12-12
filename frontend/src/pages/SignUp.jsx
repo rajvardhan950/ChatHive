@@ -28,6 +28,7 @@ function SignUp() {
         },
         { withCredentials: true },
       );
+      localStorage.setItem("token", result.data.token);
       dispatch(setUserData(result.data));
       navigate("/profile")
       setEmail("");
