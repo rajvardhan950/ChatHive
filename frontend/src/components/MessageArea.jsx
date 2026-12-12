@@ -17,7 +17,7 @@ import { setMessages, addMessage, updateMessage, markMessagesStatus } from '../r
 
 
 function MessageArea() {
-  let {selectedUser,userData,socket}=useSelector(state=>state.user)
+  let {selectedUser,userData,socket,onlineUsers}=useSelector(state=>state.user)
   let dispatch=useDispatch()
   let [showPicker,setShowPicker]=useState(false)
   let [input,setInput]=useState("")
@@ -29,6 +29,25 @@ function MessageArea() {
   let hideTypingTimeout=useRef(null)
   let iAmTyping=useRef(false)
   let {messages}=useSelector(state=>state.message)
+
+  const isOnline = onlineUsers?.includes(selectedUser?._id)
+
+  // date separator ka label: Today / Yesterday / 12 Dec 2026
+  const dayLabel=(d)=>{
+    const date=new Date(d)
+    const today=new Date()
+    const yesterday=new Date()
+    yesterday.setDate(today.getDate()-1)
+    if(date.toDateString()===today.toDateString()) return "Today"
+    if(date.toDateString()===yesterday.toDateString()) return "Yesterday"
+    return date.toLocaleDateString([], {day:"numeric",month:"short",year:"numeric"})
+  }
+
+  const clearImage=()=>{
+    setFrontendImage(null)
+    setBackendImage(null)
+    if(image.current) image.current.value=""
+  }
 
   // receiver ne chat dekh li -> sender ke messages "seen"
   const markSeen=async(senderId)=>{
@@ -88,8 +107,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     dispatch(addMessage(result.data));    
     stopMyTyping()
     setInput("")
-    setFrontendImage(null)
-    setBackendImage(null)
+    clearImage()
     }catch(error){
       console.log(error)
     }
@@ -181,23 +199,36 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
             </div>
             <div className='flex flex-col'>
               <h1 className='text-white font-semibold text-[20px]'>{selectedUser?.name || "user"}</h1>
-              {isTypingNow && <span className='text-white text-[14px] italic'>typing...</span>}
+              {isTypingNow
+                ? <span className='text-white text-[14px] italic'>typing...</span>
+                : isOnline && <span className='text-green-200 text-[14px]'>online</span>}
             </div>
 
       </div>
 
-      <div className='w-full h-[78%] flex flex-col py-[30px] px-[20px] overflow-auto gap-[20px]'>
+      <div className='w-full h-[78%] flex flex-col pt-[30px] pb-[130px] px-[20px] overflow-auto gap-[20px]'>
 
         {showPicker && <div className='absolute bottom-[120px] left-[20px]'>
           <EmojiPicker width={250} height={350} className='shadow-lg z-[100]' 
           onEmojiClick={onEmojiClick}/> 
           </div>}
 
-          {messages && messages.map((mess)=>(
-  mess.sender==userData._id
-    ? <SenderMessage key={mess._id} image={mess.image} message={mess.message} status={mess.status} deleted={mess.deleted} createdAt={mess.createdAt} onDelete={()=>handleDelete(mess._id)}/>
-    : <ReceiverMessage key={mess._id} image={mess.image} message={mess.message} deleted={mess.deleted} createdAt={mess.createdAt}/>
-))}
+          {messages && messages.map((mess,i)=>{
+            const showDate = mess.createdAt && (i===0 || !messages[i-1].createdAt ||
+              new Date(messages[i-1].createdAt).toDateString() !== new Date(mess.createdAt).toDateString())
+            return (
+              <React.Fragment key={mess._id}>
+                {showDate && (
+                  <div className='self-center bg-white text-gray-600 text-[13px] px-[14px] py-[4px] rounded-full shadow-gray-400 shadow'>
+                    {dayLabel(mess.createdAt)}
+                  </div>
+                )}
+                {mess.sender==userData._id
+                  ? <SenderMessage image={mess.image} message={mess.message} status={mess.status} deleted={mess.deleted} createdAt={mess.createdAt} onDelete={()=>handleDelete(mess._id)}/>
+                  : <ReceiverMessage image={mess.image} message={mess.message} deleted={mess.deleted} createdAt={mess.createdAt}/>}
+              </React.Fragment>
+            )
+          })}
 
       </div>
       </div>
@@ -209,7 +240,13 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
         </div>}
         {selectedUser && <div className='w-full lg:w-[70%] h-[100px] fixed bottom-[20px]
          flex justify-center items-center'>
-          {frontendImage && <img src={frontendImage} alt='' className='w-[80px] absolute bottom-[100px] right-[20%] rounded-lg shadow-gray-500 shadow-lg'/>}
+          {frontendImage && (
+            <div className='absolute bottom-[100px] right-[20%]'>
+              <img src={frontendImage} alt='' className='w-[80px] rounded-lg shadow-gray-500 shadow-lg'/>
+              <button type='button' onClick={clearImage}
+                className='absolute -top-[8px] -right-[8px] w-[24px] h-[24px] rounded-full bg-red-500 text-white text-[13px] leading-none flex items-center justify-center shadow-lg'>✕</button>
+            </div>
+          )}
         <form className='w-[95%] max-w-[70%] h-[60px] bg-primary-dark rounded-full
          shadow-gray-500 shadow-lg flex items-center gap-[20px] px-[20px]' onSubmit={handleSendMessage}>
          
