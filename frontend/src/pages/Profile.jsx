@@ -34,7 +34,7 @@ const handleProfile=async (e)=>{
     if(backendImage){
          formData.append("image",backendImage )
     }
-    let result=await axios.put(`${serverUrl}/api/user/profile`,formData,{withCredentials:true})
+let result=await axios.put(`${serverUrl}/api/user/profile`,formData)
     setSaving(false)
     dispatch(setUserData(result.data))
     navigate("/")
