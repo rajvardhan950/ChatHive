@@ -42,8 +42,7 @@ function MessageArea() {
         if(backendImage){
           formData.append("image",backendImage)
         }
-    let result= await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}`,formData,{withCredentials:true})
-dispatch(addMessage(result.data));    
+let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}`, formData)dispatch(addMessage(result.data));    
       setInput("")
     setFrontendImage(null)
     setBackendImage(null)
@@ -60,15 +59,14 @@ dispatch(addMessage(result.data));
   if (!socket) return;
 
   const handleNewMessage = (mess) => {
-    dispatch(addMessage(mess));
+    if (mess.sender === selectedUser?._id) {
+      dispatch(addMessage(mess));
+    }
   };
 
   socket.on("newMessage", handleNewMessage);
-
-  return () => {
-    socket.off("newMessage", handleNewMessage);
-  };
-}, [socket, dispatch]);
+  return () => socket.off("newMessage", handleNewMessage);
+}, [socket, selectedUser?._id, dispatch]);
 
  
   return (
@@ -97,10 +95,10 @@ dispatch(addMessage(result.data));
           </div>}
 
           {messages && messages.map((mess)=>(
-            mess.sender==userData._id?<SenderMessage image={mess.image}
-            message={mess.message}/>:<ReceiverMessage image={mess.image}
-            message={mess.message}/>
-          ))}
+  mess.sender==userData._id
+    ? <SenderMessage key={mess._id} image={mess.image} message={mess.message}/>
+    : <ReceiverMessage key={mess._id} image={mess.image} message={mess.message}/>
+))}
 
       </div>
       </div>
@@ -112,8 +110,7 @@ dispatch(addMessage(result.data));
         </div>}
         {selectedUser && <div className='w-full lg:w-[70%] h-[100px] fixed bottom-[20px]
          flex justify-center items-center'>
-          <img src={frontendImage} alt='' className='w-[80px] absolute bottom-[100px] right-[20%] 
-          rounded-lg shadow-gray-500 shadow-lg'/>
+          {frontendImage && <img src={frontendImage} alt='' className='w-[80px] absolute bottom-[100px] right-[20%] rounded-lg shadow-gray-500 shadow-lg'/>}
         <form className='w-[95%] max-w-[70%] h-[60px] bg-primary-dark rounded-full
          shadow-gray-500 shadow-lg flex items-center gap-[20px] px-[20px]' onSubmit={handleSendMessage}>
          
