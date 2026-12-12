@@ -19,23 +19,20 @@ function Login() {
     const handleLogin= async (e)=>{
     e.preventDefault()
     setLoading(true)
-    try{
-      let result=await axios.post(`${serverUrl}/api/auth/login`,{
-          email,password
-        },{withCredentials:true})
-        dispatch(setUserData(result.data))
-        dispatch(setSelectedUser(null))
-        navigate("/")
-        setEmail("")
-        setPassword("")
-        setLoading(false)
-        setErr("")
-
+        try{
+      let result=await axios.post(`${serverUrl}/api/auth/login`,{ email,password })
+      localStorage.setItem("token", result.data.token)
+      dispatch(setUserData(result.data.user))
+      dispatch(setSelectedUser(null))
+      navigate("/")
+      setEmail("")
+      setPassword("")
+      setLoading(false)
+      setErr("")
     }catch(error){
       console.log(error)
       setLoading(false)
-      setErr(error.response.data.message)
-
+      setErr(error?.response?.data?.message || "Server se connect nahi ho paya, thodi der baad try karo")
     }
     
   }
