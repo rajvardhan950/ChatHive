@@ -25,12 +25,12 @@ function SideBar() {
         dispatch(setSelectedUser(null))
         navigate("/login")
     }
-    }
+    
 
     const handlesearch=async ()=>{
         try{
             let result=await axios.get(`${serverUrl}/api/user/search?query=${encodeURIComponent(input)}`)
-                {withCredentials:true})
+                
                 dispatch(setSearchData(result.data))
                 
                
