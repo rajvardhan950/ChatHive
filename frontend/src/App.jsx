@@ -9,12 +9,12 @@ import getOtherUsers from "./customHooks/getOtherUsers.jsx";
 import { useDispatch, useSelector } from "react-redux";
 import { io } from "socket.io-client";
 import { serverUrl } from "./main.jsx";
-import { setOnlineUsers, setSocket } from "./redux/userSlice.js";
+import { setOnlineUsers, setSocket, incrementUnread } from "./redux/userSlice.js";
 
 function App() {
   const loading = getCurrentUser();
   getOtherUsers();
-  const { userData } = useSelector((state) => state.user);
+  const { userData, socket, selectedUser, otherUsers, unreadCounts } = useSelector((state) => state.user);
   const dispatch = useDispatch();
 
   useEffect(() => {
@@ -31,6 +31,51 @@ function App() {
       dispatch(setSocket(null));
     };
   }, [userData?._id]);
+
+  // 1) Notification permission: pehle click pe maangte hain
+  useEffect(() => {
+    if (!userData?._id || typeof Notification === "undefined") return;
+    if (Notification.permission !== "default") return;
+    const ask = () => Notification.requestPermission();
+    window.addEventListener("click", ask, { once: true });
+    return () => window.removeEventListener("click", ask);
+  }, [userData?._id]);
+
+  // 2) Naya message aane par unread count + browser notification
+  useEffect(() => {
+    if (!socket) return;
+    const handleNewMessage = (mess) => {
+      const chatOpen = selectedUser?._id === mess.sender;
+      const tabActive = document.visibilityState === "visible" && document.hasFocus();
+      if (chatOpen && tabActive) return;
+      if (!chatOpen) dispatch(incrementUnread(mess.sender));
+
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try {
+          const sender = otherUsers?.find((u) => u._id === mess.sender);
+          const n = new Notification(sender?.name || sender?.userName || "New message", {
+            body: mess.message || "Photo bheji",
+            icon: sender?.image || undefined,
+            tag: mess.sender,
+          });
+          n.onclick = () => {
+            window.focus();
+            n.close();
+          };
+        } catch (e) {
+          console.log(e);
+        }
+      }
+    };
+    socket.on("newMessage", handleNewMessage);
+    return () => socket.off("newMessage", handleNewMessage);
+  }, [socket, selectedUser?._id, otherUsers]);
+
+  // 3) Tab title mein unread count
+  const totalUnread = Object.values(unreadCounts || {}).reduce((a, b) => a + b, 0);
+  useEffect(() => {
+    document.title = totalUnread > 0 ? `(${totalUnread}) ChatHive` : "ChatHive";
+  }, [totalUnread]);
 
   if (loading) {
     return (
