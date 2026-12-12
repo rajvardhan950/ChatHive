@@ -27,18 +27,13 @@ export const editProfile = async (req, res) => {
       updateData.name = name;
     }
 
-    if (req.file) {
+       if (req.file) {
       const image = await uploadOnCloudinary(req.file.path);
-      updateData.image = image;
+      if (image) updateData.image = image;
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.userId,
-      updateData,
-      {
-        returnDocument: "after", // new:true ki jagah
-      }
-    );
+    const user = await User.findByIdAndUpdate(req.userId, updateData, { new: true })
+      .select("-password");
 
     if (!user) {
       return res.status(404).json({
@@ -72,6 +67,14 @@ export const search=async (req,res)=>{
          if(!query){
             return res.status(400).json({message:"query is required"})
          }
+        const safeQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+let user = await User.find({
+  _id: { $ne: req.userId },
+  $or: [
+    { name: { $regex: safeQuery, $options: "i" } },
+    { userName: { $regex: safeQuery, $options: "i" } },
+  ],
+}).select("-password");
          let user = await User.find({
             _id: { $ne: req.userId },
             $or:[
