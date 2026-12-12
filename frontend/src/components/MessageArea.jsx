@@ -42,8 +42,9 @@ function MessageArea() {
         if(backendImage){
           formData.append("image",backendImage)
         }
-let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}`, formData)dispatch(addMessage(result.data));    
-      setInput("")
+let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}`, formData)
+    dispatch(addMessage(result.data));    
+    setInput("")
     setFrontendImage(null)
     setBackendImage(null)
     }catch(error){
