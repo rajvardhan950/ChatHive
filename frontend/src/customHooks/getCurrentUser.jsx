@@ -1,24 +1,35 @@
 import axios from 'axios'
 import { serverUrl } from '../main'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { setUserData } from '../redux/userSlice'
-import { useDispatch, useSelector } from 'react-redux'
+import { useDispatch } from 'react-redux'
 
-const getCurrentUser=()=>{
-    let dispatch=useDispatch()
-    let {userData}=useSelector(state=>state.user)
-    useEffect(()=>{
-        const fetchUser=async ()=>{
-            try{
-                let result=await axios.get(`${serverUrl}/api/user/current`,
-                    {withCredentials:true})
-                    dispatch(setUserData(result.data ))
-            } catch (error){
-                 console.log(error)
-            }
-        }
-        fetchUser()
-    },[])
+const getCurrentUser = () => {
+  const dispatch = useDispatch()
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      const token = localStorage.getItem("token")
+      if (!token) {
+        setLoading(false)
+        return
+      }
+      try {
+        const result = await axios.get(`${serverUrl}/api/user/current`)
+        dispatch(setUserData(result.data))
+      } catch (error) {
+        const status = error.response?.status
+        if (status === 401 || status === 400) localStorage.removeItem("token")
+        console.log(error)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchUser()
+  }, [])
+
+  return loading
 }
 
 export default getCurrentUser
