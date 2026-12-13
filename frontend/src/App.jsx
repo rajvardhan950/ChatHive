@@ -10,6 +10,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { io } from "socket.io-client";
 import { serverUrl } from "./main.jsx";
 import { setOnlineUsers, setSocket, incrementUnread } from "./redux/userSlice.js";
+import { CallProvider } from "./components/CallProvider.jsx";
 
 function App() {
   const loading = getCurrentUser();
@@ -87,12 +88,14 @@ function App() {
   }
 
   return (
+    <CallProvider>
     <Routes>
       <Route path="/login" element={!userData ? <Login /> : <Navigate to="/" />} />
       <Route path="/signup" element={!userData ? <SignUp /> : <Navigate to="/profile" />} />
       <Route path="/" element={userData ? <Home /> : <Navigate to="/login" />} />
       <Route path="/profile" element={userData ? <Profile /> : <Navigate to="/signup" />} />
     </Routes>
+    </CallProvider>
   );
 }
 

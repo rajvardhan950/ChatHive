@@ -14,11 +14,14 @@ import axios from 'axios';
 import { serverUrl } from '../main';
 import { useRef } from 'react';
 import { setMessages, addMessage, updateMessage, markMessagesStatus } from '../redux/messageSlice';
+import { IoCall, IoVideocam } from "react-icons/io5";
+import { useCall } from './CallProvider';
 
 
 function MessageArea() {
   let {selectedUser,userData,socket,onlineUsers}=useSelector(state=>state.user)
   let dispatch=useDispatch()
+  const { startCall, inCall } = useCall()
   let [showPicker,setShowPicker]=useState(false)
   let [input,setInput]=useState("")
   let [frontendImage,setFrontendImage]=useState(null)
@@ -202,6 +205,18 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
               {isTypingNow
                 ? <span className='text-white text-[14px] italic'>typing...</span>
                 : isOnline && <span className='text-green-200 text-[14px]'>online</span>}
+            </div>
+            <div className='ml-auto flex items-center gap-[24px]'>
+              <button type='button' data-testid='voice-call-btn' disabled={!isOnline || inCall}
+                title={isOnline ? 'Voice call' : 'User offline hai'} onClick={()=>startCall(selectedUser,'audio')}
+                className='disabled:opacity-40 disabled:cursor-not-allowed'>
+                <IoCall className='w-[26px] h-[26px] text-white'/>
+              </button>
+              <button type='button' data-testid='video-call-btn' disabled={!isOnline || inCall}
+                title={isOnline ? 'Video call' : 'User offline hai'} onClick={()=>startCall(selectedUser,'video')}
+                className='disabled:opacity-40 disabled:cursor-not-allowed'>
+                <IoVideocam className='w-[30px] h-[30px] text-white'/>
+              </button>
             </div>
 
       </div>

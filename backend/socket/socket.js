@@ -24,6 +24,17 @@ const emitToUser = (userId, event, payload) => {
   if (ids.length > 0) io.to(ids).emit(event, payload);
 };
 
+// ---------- Voice / Video call signaling ----------
+// userId -> peerId (jab tak call ring ho raha hai ya chal raha hai)
+const callPeer = {};
+
+const clearCall = (userId) => {
+  const peer = callPeer[userId];
+  delete callPeer[userId];
+  if (peer && callPeer[peer] === userId) delete callPeer[peer];
+  return peer;
+};
+
 // user online aaya: jo messages "sent" the unhe "delivered" mark karo
 const markPendingAsDelivered = async (userId) => {
   try {
@@ -62,10 +73,70 @@ io.on("connection", (socket) => {
   socket.on("typing", (data) => emitToUser(data?.to, "typing", { from: userId }));
   socket.on("stopTyping", (data) => emitToUser(data?.to, "stopTyping", { from: userId }));
 
+  // ---- call signaling (WebRTC offer/answer/ice sirf relay hote hain) ----
+  socket.on("call:invite", (data) => {
+    const to = data?.to;
+    if (
+      typeof to !== "string" ||
+      to === userId ||
+      !data?.offer ||
+      !["audio", "video"].includes(data?.type)
+    ) {
+      return;
+    }
+    if (getReceiverSocketIds(to).length === 0) {
+      return socket.emit("call:unavailable", { to, reason: "offline" });
+    }
+    if (callPeer[userId] || callPeer[to]) {
+      return socket.emit("call:busy", { to });
+    }
+    callPeer[userId] = to;
+    callPeer[to] = userId;
+    emitToUser(to, "call:incoming", { from: userId, type: data.type, offer: data.offer });
+  });
+
+  socket.on("call:accept", (data) => {
+    const to = data?.to;
+    if (typeof to !== "string" || !data?.answer) return;
+    if (callPeer[userId] !== to || callPeer[to] !== userId) return;
+    emitToUser(to, "call:accepted", { from: userId, answer: data.answer });
+    // is user ke baaki tabs ki ringing band karo
+    const others = getReceiverSocketIds(userId).filter((id) => id !== socket.id);
+    if (others.length > 0) io.to(others).emit("call:handled");
+  });
+
+  socket.on("call:reject", (data) => {
+    const to = data?.to;
+    if (typeof to !== "string" || callPeer[userId] !== to) return;
+    clearCall(userId);
+    emitToUser(to, "call:rejected", { from: userId, reason: data?.reason === "busy" ? "busy" : "declined" });
+    const others = getReceiverSocketIds(userId).filter((id) => id !== socket.id);
+    if (others.length > 0) io.to(others).emit("call:handled");
+  });
+
+  socket.on("call:end", (data) => {
+    const to = data?.to;
+    if (typeof to !== "string" || callPeer[userId] !== to) return;
+    clearCall(userId);
+    emitToUser(to, "call:ended", { from: userId });
+  });
+
+  socket.on("call:ice", (data) => {
+    const to = data?.to;
+    if (typeof to !== "string" || !data?.candidate) return;
+    if (callPeer[userId] !== to) return; // sirf apne call-partner ko
+    emitToUser(to, "call:ice", { from: userId, candidate: data.candidate });
+  });
+
   socket.on("disconnect", () => {
     userSocketMap[userId]?.delete(socket.id);
     if (userSocketMap[userId] && userSocketMap[userId].size === 0) {
       delete userSocketMap[userId];
+      // aakhri tab band hua: chalta hua call khatam karo aur samne wale ko batao
+      if (callPeer[userId]) {
+        const peer = clearCall(userId);
+        emitToUser(peer, "call:ended", { from: userId });
+      }
     }
     io.emit("getOnlineUsers", Object.keys(userSocketMap));
   });
