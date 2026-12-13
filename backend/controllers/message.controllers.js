@@ -4,11 +4,24 @@ import Conversation from "../models/conversation.model.js";
 import Message from "../models/message.model.js";
 import { io, getReceiverSocketIds } from "../socket/socket.js";
 
+const ALLOWED_TTL = [10, 60, 3600, 86400];
+
 export const sendMessage = async (req, res) => {
   try {
     const sender = req.userId;
     const { receiver } = req.params;
     const message = (req.body.message || "").trim();
+
+    // disappearing message: ttl (seconds). Allowed: 10s, 1m, 1h, 24h
+    let expiresAt;
+    const rawTtl = req.body.ttl;
+    if (rawTtl !== undefined && rawTtl !== "" && Number(rawTtl) !== 0) {
+      const ttl = Number(rawTtl);
+      if (!ALLOWED_TTL.includes(ttl)) {
+        return res.status(400).json({ message: "Invalid disappearing timer" });
+      }
+      expiresAt = new Date(Date.now() + ttl * 1000);
+    }
 
     if (!mongoose.isValidObjectId(receiver)) {
       return res.status(400).json({ message: "Invalid receiver" });
@@ -27,7 +40,7 @@ export const sendMessage = async (req, res) => {
     const socketIds = getReceiverSocketIds(receiver);
     const status = socketIds.length > 0 ? "delivered" : "sent";
 
-    const newMessage = await Message.create({ sender, receiver, message, image, status });
+    const newMessage = await Message.create({ sender, receiver, message, image, status, expiresAt });
 
     let conversation = await Conversation.findOneAndUpdate(
       { participants: { $all: [sender, receiver] } },
@@ -64,7 +77,10 @@ export const getMessages = async (req, res) => {
       return res.status(200).json([]);
     }
 
-    return res.status(200).json(conversation?.messages);
+    // jo messages expire ho chuke hain (sweeper abhi delete nahi kar paya) wo na dikhayein
+    const now = new Date();
+    const visible = conversation.messages.filter((m) => !m.expiresAt || m.expiresAt > now);
+    return res.status(200).json(visible);
   } catch (error) {
     return res.status(500).json({
       message: `Get Messages Error: ${error.message}`,

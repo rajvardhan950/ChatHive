@@ -3,8 +3,9 @@ import dp from "../assets/dp.jpg";
 import { useSelector } from "react-redux";
 import { IoCheckmark, IoCheckmarkDone } from "react-icons/io5";
 import { MdDeleteOutline } from "react-icons/md";
+import Countdown from "./Countdown";
 
-function SenderMessage({ image, message, status, deleted, createdAt, onDelete }) {
+function SenderMessage({ image, message, status, deleted, createdAt, expiresAt, onDelete }) {
   let scroll = useRef();
   let { userData } = useSelector((state) => state.user);
   useEffect(() => {
@@ -35,6 +36,7 @@ onLoad={handleImageScroll}/></a>)}
           </>
         )}
         <div className="flex items-center justify-end gap-[6px] text-[12px] opacity-90">
+          {!deleted && expiresAt && <Countdown expiresAt={expiresAt} />}
           <span>{time}</span>
           {!deleted && (
             status === "sent" || !status

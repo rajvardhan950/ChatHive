@@ -14,6 +14,16 @@ const messageSlice = createSlice({
       if (state.messages.some((m) => m._id === action.payload._id)) return;
       state.messages.push(action.payload);
     },
+    // disappearing message expire hua: list se hata do
+    removeMessage: (state, action) => {
+      state.messages = state.messages.filter((m) => m._id !== action.payload);
+    },
+    // jinka time poora ho gaya unhe hata do (har second chalta hai, kuch na badle to state same rehti hai)
+    purgeExpired: (state) => {
+      const now = Date.now();
+      const keep = state.messages.filter((m) => !m.expiresAt || new Date(m.expiresAt).getTime() > now);
+      if (keep.length !== state.messages.length) state.messages = keep;
+    },
     // ek message ko update karo (jaise delete hone par)
     updateMessage: (state, action) => {
       const i = state.messages.findIndex((m) => m._id === action.payload._id);
@@ -31,5 +41,5 @@ const messageSlice = createSlice({
   },
 });
 
-export const { setMessages, addMessage, updateMessage, markMessagesStatus } = messageSlice.actions;
+export const { setMessages, addMessage, updateMessage, markMessagesStatus, removeMessage, purgeExpired } = messageSlice.actions;
 export default messageSlice.reducer;

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react'
 import { useSelector } from 'react-redux'
 import dp from "../assets/dp.jpg";
+import Countdown from "./Countdown";
 
 
-function ReceiverMessage({image,message,deleted,createdAt}) {
+function ReceiverMessage({image,message,deleted,createdAt,expiresAt}) {
   let scroll = useRef()
   let {selectedUser}=useSelector(state=>state.user)
   useEffect(()=>{
@@ -36,7 +37,8 @@ onLoad={handleImageScroll}/></a>)}
                 {message && <span>{message}</span>}
               </>
             )}
-            <div className="flex justify-end text-[12px] text-gray-500">
+            <div className="flex items-center justify-end gap-[8px] text-[12px] text-gray-500">
+              {!deleted && expiresAt && <Countdown expiresAt={expiresAt} />}
               <span>{time}</span>
             </div>
           </div>

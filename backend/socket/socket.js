@@ -19,7 +19,7 @@ export const getReceiverSocketIds = (userId) =>
   userSocketMap[userId] ? [...userSocketMap[userId]] : [];
 
 // kisi bhi user ke saare sockets ko event bhejna
-const emitToUser = (userId, event, payload) => {
+export const emitToUser = (userId, event, payload) => {
   if (typeof userId !== "string") return;
   const ids = getReceiverSocketIds(userId);
   if (ids.length > 0) io.to(ids).emit(event, payload);

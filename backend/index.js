@@ -9,6 +9,7 @@ import authRouter from "./routes/auth.routes.js";
 import userRouter from "./routes/user.routes.js";
 import messageRouter from "./routes/message.routes.js";
 import { app, server } from "./socket/socket.js";
+import { startExpirySweeper } from "./jobs/expiry.js";
 
 const port = process.env.PORT || 5000;
 
@@ -44,5 +45,6 @@ app.use("/api/message", messageRouter);
 
 server.listen(port, async () => {
   await connectDB();
+  startExpirySweeper();
   console.log(`server started on ${port}`);
 });

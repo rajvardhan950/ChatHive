@@ -13,8 +13,8 @@ import ReceiverMessage from './ReceiverMessage';
 import axios from 'axios';
 import { serverUrl } from '../main';
 import { useRef } from 'react';
-import { setMessages, addMessage, updateMessage, markMessagesStatus } from '../redux/messageSlice';
-import { IoCall, IoVideocam, IoChatbubbles } from "react-icons/io5";
+import { setMessages, addMessage, updateMessage, markMessagesStatus, removeMessage, purgeExpired } from '../redux/messageSlice';
+import { IoCall, IoVideocam, IoChatbubbles, IoTimerOutline } from "react-icons/io5";
 import { useCall } from './CallProvider';
 import CallLogMessage from './CallLogMessage';
 
@@ -28,6 +28,7 @@ function MessageArea() {
   let [frontendImage,setFrontendImage]=useState(null)
   let [backendImage,setBackendImage]=useState(null)
   let [isTypingNow,setIsTypingNow]=useState(false)
+  let [ttl,setTtl]=useState(0)
   let image=useRef()
   let typingTimeout=useRef(null)
   let hideTypingTimeout=useRef(null)
@@ -35,6 +36,11 @@ function MessageArea() {
   let {messages}=useSelector(state=>state.message)
 
   const isOnline = onlineUsers?.includes(selectedUser?._id)
+
+  // disappearing messages: Off -> 10s -> 1m -> 1h -> 24h
+  const TTL_OPTIONS=[0,10,60,3600,86400]
+  const TTL_LABELS={0:"Off",10:"10s",60:"1m",3600:"1h",86400:"24h"}
+  const cycleTtl=()=>setTtl(t=>TTL_OPTIONS[(TTL_OPTIONS.indexOf(t)+1)%TTL_OPTIONS.length])
 
   // date separator ka label: Today / Yesterday / 12 Dec 2026
   const dayLabel=(d)=>{
@@ -104,6 +110,7 @@ function MessageArea() {
     try{
       let formData=new FormData()
       formData.append("message",input)
+      if(ttl>0) formData.append("ttl",ttl)
         if(backendImage){
           formData.append("image",backendImage)
         }
@@ -144,6 +151,12 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     return ()=>document.removeEventListener("visibilitychange",seenIfVisible)
   },[selectedUser?._id])
 
+  // disappearing messages: time poora hote hi screen se hata do (server ka event aane ka wait nahi)
+  useEffect(()=>{
+    const t=setInterval(()=>dispatch(purgeExpired()),1000)
+    return ()=>clearInterval(t)
+  },[dispatch])
+
   // saare realtime events
   useEffect(() => {
     if (!socket) return;
@@ -169,6 +182,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     const handleSeen = ({ by }) => dispatch(markMessagesStatus({ receiver: by, status: "seen" }));
     const handleDelivered = ({ to }) => dispatch(markMessagesStatus({ receiver: to, status: "delivered" }));
     const handleDeleted = (msg) => dispatch(updateMessage(msg));
+    const handleExpired = ({ _id }) => dispatch(removeMessage(_id));
     const handleCallLog = (msg) => {
       if (msg.sender === selectedUser?._id || msg.receiver === selectedUser?._id) dispatch(addMessage(msg));
     };
@@ -179,6 +193,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     socket.on("messagesSeen", handleSeen);
     socket.on("messagesDelivered", handleDelivered);
     socket.on("messageDeleted", handleDeleted);
+    socket.on("messageExpired", handleExpired);
     socket.on("callLog", handleCallLog);
     return () => {
       socket.off("newMessage", handleNewMessage);
@@ -187,6 +202,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
       socket.off("messagesSeen", handleSeen);
       socket.off("messagesDelivered", handleDelivered);
       socket.off("messageDeleted", handleDeleted);
+      socket.off("messageExpired", handleExpired);
       socket.off("callLog", handleCallLog);
     };
   }, [socket, selectedUser?._id, dispatch]);
@@ -247,8 +263,8 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
                 {mess.type==="call"
                   ? <CallLogMessage log={mess} iAmCaller={mess.sender==userData._id} canCallBack={isOnline && !inCall} onCallBack={()=>startCall(selectedUser, mess.call.kind)}/>
                   : mess.sender==userData._id
-                  ? <SenderMessage image={mess.image} message={mess.message} status={mess.status} deleted={mess.deleted} createdAt={mess.createdAt} onDelete={()=>handleDelete(mess._id)}/>
-                  : <ReceiverMessage image={mess.image} message={mess.message} deleted={mess.deleted} createdAt={mess.createdAt}/>}
+                  ? <SenderMessage image={mess.image} message={mess.message} status={mess.status} deleted={mess.deleted} createdAt={mess.createdAt} expiresAt={mess.expiresAt} onDelete={()=>handleDelete(mess._id)}/>
+                  : <ReceiverMessage image={mess.image} message={mess.message} deleted={mess.deleted} createdAt={mess.createdAt} expiresAt={mess.expiresAt}/>}
               </React.Fragment>
             )
           })}
@@ -264,7 +280,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
         <h1 className='text-gray-700 font-bold text-[42px]'>Welcome to ChatHive</h1>
         <span className='text-gray-500 font-medium text-[20px]'>Left side se kisi ko chun kar baat shuru karo</span>
         <div className='flex flex-wrap justify-center gap-[10px] mt-[10px]'>
-          {['Real-time chat','Voice & video calls','Seen ticks','Image sharing'].map((t)=>(
+          {['Real-time chat','Voice & video calls','Screen sharing','Disappearing messages','Seen ticks'].map((t)=>(
             <span key={t} className='bg-white text-primary-dark text-[14px] font-medium px-[14px] py-[6px] rounded-full shadow'>{t}</span>
           ))}
         </div>
@@ -288,6 +304,12 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
             <input type='text' className='w-full h-full px-[10px] outline-none border-0 text-[19px]
              text-white bg-transparent placeholder-white' placeholder='Message' 
              onChange={handleInputChange} value={input}/>
+            <button type='button' data-testid='ttl-btn' onClick={cycleTtl}
+              title={ttl ? `Messages ${TTL_LABELS[ttl]} baad gayab ho jayenge` : 'Disappearing messages: Off'}
+              className={`flex items-center gap-[4px] text-white ${ttl ? 'bg-white/25 rounded-full px-[10px] py-[3px]' : ''}`}>
+              <IoTimerOutline className='w-[25px] h-[25px]'/>
+              {ttl>0 && <span className='text-[14px] font-semibold'>{TTL_LABELS[ttl]}</span>}
+            </button>
             <div onClick={()=>image.current.click()}>
               <FaImages className='w-[25px] h-[25px] text-white cursor-pointer'/>
             </div>

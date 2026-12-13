@@ -40,6 +40,10 @@ const messageSchema = new mongoose.Schema(
       outcome: { type: String, enum: ["ended", "missed", "declined"] },
       duration: { type: Number }, // seconds
     },
+    // disappearing message: is time ke baad message apne aap delete ho jaata hai
+    expiresAt: {
+      type: Date,
+    },
     // "delete for everyone" ke liye soft delete
     deleted: {
       type: Boolean,

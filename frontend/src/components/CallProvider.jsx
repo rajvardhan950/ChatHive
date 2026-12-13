@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { IoMic, IoMicOff, IoVideocam, IoVideocamOff, IoCall } from "react-icons/io5";
+import { IoMic, IoMicOff, IoVideocam, IoVideocamOff, IoCall, IoDesktopOutline } from "react-icons/io5";
 import { MdCallEnd } from "react-icons/md";
 import dp from "../assets/dp.jpg";
 
@@ -77,7 +77,7 @@ function CallTimer({ since }) {
   return <span>{fmt(now - since)}</span>;
 }
 
-function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, onReject, onEnd, onToggleMute, onToggleCam }) {
+function CallScreen({ call, localStream, remoteStream, muted, camOff, sharing, onAccept, onReject, onEnd, onToggleMute, onToggleCam, onToggleShare }) {
   const isVideo = call.type === "video";
   const connected = call.status === "connected";
   const name = call.peer.name || call.peer.userName || "user";
@@ -120,7 +120,7 @@ function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, 
   return (
     <div data-testid="active-call" className="fixed inset-0 z-[900] bg-gradient-to-b from-primary-dark via-gray-900 to-black text-white flex flex-col items-center justify-center overflow-hidden">
       {showRemoteVideo && (
-        <video data-testid="remote-video" ref={bind(remoteStream)} autoPlay playsInline className="absolute inset-0 w-full h-full object-cover" />
+        <video data-testid="remote-video" ref={bind(remoteStream)} autoPlay playsInline className="absolute inset-0 w-full h-full object-contain bg-black" />
       )}
       {!isVideo && remoteStream && <audio data-testid="remote-audio" ref={bind(remoteStream)} autoPlay />}
 
@@ -135,6 +135,7 @@ function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, 
         <div className="absolute top-[24px] left-0 right-0 flex flex-col items-center drop-shadow-lg">
           <span className="text-[22px] font-semibold">{name}</span>
           <span className="text-[16px] opacity-90">{connected ? <CallTimer since={call.startedAt} /> : statusText}</span>
+          {sharing && <span data-testid="sharing-banner" className="mt-[6px] bg-red-500 text-white text-[13px] px-[12px] py-[2px] rounded-full">You are sharing your screen</span>}
         </div>
       )}
 
@@ -146,7 +147,7 @@ function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, 
           playsInline
           muted
           className="absolute bottom-[140px] right-[20px] w-[110px] h-[150px] object-cover rounded-xl shadow-lg bg-black"
-          style={{ transform: "scaleX(-1)" }}
+          style={{ transform: sharing ? "none" : "scaleX(-1)" }}
         />
       )}
 
@@ -157,6 +158,11 @@ function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, 
         {isVideo && (
           <button data-testid="toggle-camera" onClick={onToggleCam} className={`w-[60px] h-[60px] rounded-full flex items-center justify-center shadow-lg ${camOff ? "bg-white text-gray-900" : "bg-gray-700"}`} title={camOff ? "Camera on" : "Camera off"}>
             {camOff ? <IoVideocamOff className="w-[28px] h-[28px]" /> : <IoVideocam className="w-[28px] h-[28px]" />}
+          </button>
+        )}
+        {isVideo && connected && typeof navigator !== "undefined" && navigator.mediaDevices?.getDisplayMedia && (
+          <button data-testid="toggle-share" onClick={onToggleShare} className={`w-[60px] h-[60px] rounded-full flex items-center justify-center shadow-lg ${sharing ? "bg-white text-gray-900" : "bg-gray-700"}`} title={sharing ? "Stop sharing" : "Share screen"}>
+            <IoDesktopOutline className="w-[28px] h-[28px]" />
           </button>
         )}
         <button data-testid="end-call" onClick={onEnd} className="w-[70px] h-[70px] rounded-full bg-red-500 flex items-center justify-center shadow-lg" title="End call">
@@ -176,11 +182,13 @@ export function CallProvider({ children }) {
   const [remoteStream, setRemoteStream] = useState(null);
   const [muted, setMuted] = useState(false);
   const [camOff, setCamOff] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [toast, setToast] = useState("");
 
   const callRef = useRef(null);
   const pcRef = useRef(null);
   const localRef = useRef(null);
+  const screenRef = useRef(null);
   const pendingIce = useRef([]);
   const incomingOffer = useRef(null);
   const ringTimer = useRef(null);
@@ -212,6 +220,12 @@ export function CallProvider({ children }) {
       pcRef.current.close();
       pcRef.current = null;
     }
+    if (screenRef.current) {
+      screenRef.current.onended = null;
+      screenRef.current.stop();
+      screenRef.current = null;
+    }
+    setSharing(false);
     localRef.current?.getTracks().forEach((t) => t.stop());
     localRef.current = null;
     pendingIce.current = [];
@@ -328,6 +342,39 @@ export function CallProvider({ children }) {
     if (c && socketRef.current) socketRef.current.emit("call:reject", { to: c.peer._id, reason: "declined" });
     cleanup();
   }, [cleanup]);
+
+  // ---- screen sharing: camera track ki jagah screen track (renegotiation nahi chahiye) ----
+  const stopScreenShare = useCallback(async () => {
+    const screen = screenRef.current;
+    if (!screen) return;
+    screenRef.current = null;
+    screen.onended = null;
+    screen.stop();
+    const cam = localRef.current?.getVideoTracks()[0];
+    const sender = pcRef.current?.getSenders().find((x) => x.track && x.track.kind === "video");
+    if (sender && cam) {
+      try { await sender.replaceTrack(cam); } catch (e) { console.log(e); }
+    }
+    setLocalStream(localRef.current);
+    setSharing(false);
+  }, []);
+
+  const startScreenShare = useCallback(async () => {
+    if (screenRef.current || !pcRef.current) return;
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = display.getVideoTracks()[0];
+      const sender = pcRef.current?.getSenders().find((x) => x.track && x.track.kind === "video");
+      if (!sender) { track.stop(); return; }
+      await sender.replaceTrack(track);
+      screenRef.current = track;
+      track.onended = () => stopScreenShare(); // browser ke "Stop sharing" button par
+      setLocalStream(new MediaStream([track, ...(localRef.current?.getAudioTracks() || [])]));
+      setSharing(true);
+    } catch (err) {
+      if (err?.name !== "NotAllowedError") showToast("Screen share start nahi ho paayi");
+    }
+  }, [showToast, stopScreenShare]);
 
   // ---- socket events ----
   useEffect(() => {
@@ -464,11 +511,13 @@ export function CallProvider({ children }) {
           remoteStream={remoteStream}
           muted={muted}
           camOff={camOff}
+          sharing={sharing}
           onAccept={acceptCall}
           onReject={rejectCall}
           onEnd={() => endCall()}
           onToggleMute={toggleMute}
           onToggleCam={toggleCam}
+          onToggleShare={() => (sharing ? stopScreenShare() : startScreenShare())}
         />
       )}
     </CallContext.Provider>
