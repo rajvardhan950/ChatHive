@@ -68,9 +68,19 @@ function App() {
         }
       }
     };
+    // missed call: chat khuli na ho to unread badge
+    const handleCallLog = (msg) => {
+      if (msg.call?.outcome === "missed" && msg.receiver === userData?._id && selectedUser?._id !== msg.sender) {
+        dispatch(incrementUnread(msg.sender));
+      }
+    };
     socket.on("newMessage", handleNewMessage);
-    return () => socket.off("newMessage", handleNewMessage);
-  }, [socket, selectedUser?._id, otherUsers]);
+    socket.on("callLog", handleCallLog);
+    return () => {
+      socket.off("newMessage", handleNewMessage);
+      socket.off("callLog", handleCallLog);
+    };
+  }, [socket, selectedUser?._id, otherUsers, userData?._id]);
 
   // 3) Tab title mein unread count
   const totalUnread = Object.values(unreadCounts || {}).reduce((a, b) => a + b, 0);

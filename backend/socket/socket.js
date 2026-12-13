@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import { allowedOrigins } from "../config/cors.js";
 import Message from "../models/message.model.js";
+import Conversation from "../models/conversation.model.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -27,6 +28,51 @@ const emitToUser = (userId, event, payload) => {
 // ---------- Voice / Video call signaling ----------
 // userId -> peerId (jab tak call ring ho raha hai ya chal raha hai)
 const callPeer = {};
+
+// caller -> { caller, callee, type, answeredAt }  (call history banane ke liye)
+const callMeta = {};
+
+// call history ki entry chat mein save karo aur dono users ko realtime bhejo
+const logCall = async ({ caller, callee, kind, outcome, duration }) => {
+  try {
+    const msg = await Message.create({
+      sender: caller,
+      receiver: callee,
+      type: "call",
+      status: "seen",
+      call: { kind, outcome, duration },
+    });
+    const conv = await Conversation.findOneAndUpdate(
+      { participants: { $all: [caller, callee] } },
+      { $push: { messages: msg._id } },
+      { returnDocument: "after" }
+    );
+    if (!conv) {
+      await Conversation.create({ participants: [caller, callee], messages: [msg._id] });
+    }
+    emitToUser(caller, "callLog", msg);
+    emitToUser(callee, "callLog", msg);
+  } catch (error) {
+    console.log("logCall error:", error.message);
+  }
+};
+
+// call khatam hui: result decide karke history mein likho
+// unansweredOutcome = jab kisi ne call uthayi hi nahi ("missed" ya "declined")
+const finishCall = (a, b, unansweredOutcome) => {
+  const meta =
+    callMeta[a]?.callee === b ? callMeta[a] : callMeta[b]?.callee === a ? callMeta[b] : null;
+  if (!meta) return;
+  delete callMeta[meta.caller];
+  const answered = !!meta.answeredAt;
+  logCall({
+    caller: meta.caller,
+    callee: meta.callee,
+    kind: meta.type,
+    outcome: answered ? "ended" : unansweredOutcome,
+    duration: answered ? Math.round((Date.now() - meta.answeredAt) / 1000) : 0,
+  });
+};
 
 const clearCall = (userId) => {
   const peer = callPeer[userId];
@@ -85,13 +131,16 @@ io.on("connection", (socket) => {
       return;
     }
     if (getReceiverSocketIds(to).length === 0) {
+      logCall({ caller: userId, callee: to, kind: data.type, outcome: "missed", duration: 0 });
       return socket.emit("call:unavailable", { to, reason: "offline" });
     }
     if (callPeer[userId] || callPeer[to]) {
+      logCall({ caller: userId, callee: to, kind: data.type, outcome: "missed", duration: 0 });
       return socket.emit("call:busy", { to });
     }
     callPeer[userId] = to;
     callPeer[to] = userId;
+    callMeta[userId] = { caller: userId, callee: to, type: data.type, answeredAt: null };
     emitToUser(to, "call:incoming", { from: userId, type: data.type, offer: data.offer });
   });
 
@@ -99,6 +148,8 @@ io.on("connection", (socket) => {
     const to = data?.to;
     if (typeof to !== "string" || !data?.answer) return;
     if (callPeer[userId] !== to || callPeer[to] !== userId) return;
+    const meta = callMeta[to];
+    if (meta && meta.callee === userId && !meta.answeredAt) meta.answeredAt = Date.now();
     emitToUser(to, "call:accepted", { from: userId, answer: data.answer });
     // is user ke baaki tabs ki ringing band karo
     const others = getReceiverSocketIds(userId).filter((id) => id !== socket.id);
@@ -109,6 +160,7 @@ io.on("connection", (socket) => {
     const to = data?.to;
     if (typeof to !== "string" || callPeer[userId] !== to) return;
     clearCall(userId);
+    finishCall(userId, to, "declined");
     emitToUser(to, "call:rejected", { from: userId, reason: data?.reason === "busy" ? "busy" : "declined" });
     const others = getReceiverSocketIds(userId).filter((id) => id !== socket.id);
     if (others.length > 0) io.to(others).emit("call:handled");
@@ -118,6 +170,7 @@ io.on("connection", (socket) => {
     const to = data?.to;
     if (typeof to !== "string" || callPeer[userId] !== to) return;
     clearCall(userId);
+    finishCall(userId, to, "missed");
     emitToUser(to, "call:ended", { from: userId });
   });
 
@@ -135,6 +188,7 @@ io.on("connection", (socket) => {
       // aakhri tab band hua: chalta hua call khatam karo aur samne wale ko batao
       if (callPeer[userId]) {
         const peer = clearCall(userId);
+        finishCall(userId, peer, "missed");
         emitToUser(peer, "call:ended", { from: userId });
       }
     }

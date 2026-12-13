@@ -14,8 +14,9 @@ import axios from 'axios';
 import { serverUrl } from '../main';
 import { useRef } from 'react';
 import { setMessages, addMessage, updateMessage, markMessagesStatus } from '../redux/messageSlice';
-import { IoCall, IoVideocam } from "react-icons/io5";
+import { IoCall, IoVideocam, IoChatbubbles } from "react-icons/io5";
 import { useCall } from './CallProvider';
+import CallLogMessage from './CallLogMessage';
 
 
 function MessageArea() {
@@ -168,6 +169,9 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     const handleSeen = ({ by }) => dispatch(markMessagesStatus({ receiver: by, status: "seen" }));
     const handleDelivered = ({ to }) => dispatch(markMessagesStatus({ receiver: to, status: "delivered" }));
     const handleDeleted = (msg) => dispatch(updateMessage(msg));
+    const handleCallLog = (msg) => {
+      if (msg.sender === selectedUser?._id || msg.receiver === selectedUser?._id) dispatch(addMessage(msg));
+    };
 
     socket.on("newMessage", handleNewMessage);
     socket.on("typing", handleTyping);
@@ -175,6 +179,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
     socket.on("messagesSeen", handleSeen);
     socket.on("messagesDelivered", handleDelivered);
     socket.on("messageDeleted", handleDeleted);
+    socket.on("callLog", handleCallLog);
     return () => {
       socket.off("newMessage", handleNewMessage);
       socket.off("typing", handleTyping);
@@ -182,6 +187,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
       socket.off("messagesSeen", handleSeen);
       socket.off("messagesDelivered", handleDelivered);
       socket.off("messageDeleted", handleDeleted);
+      socket.off("callLog", handleCallLog);
     };
   }, [socket, selectedUser?._id, dispatch]);
 
@@ -201,7 +207,7 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
                   <img src={selectedUser?.image || dp} alt="Profile" className='h-[100%] object-cover'/>
             </div>
             <div className='flex flex-col'>
-              <h1 className='text-white font-semibold text-[20px]'>{selectedUser?.name || "user"}</h1>
+              <h1 className='text-white font-semibold text-[20px]'>{selectedUser?.name || selectedUser?.userName || "user"}</h1>
               {isTypingNow
                 ? <span className='text-white text-[14px] italic'>typing...</span>
                 : isOnline && <span className='text-green-200 text-[14px]'>online</span>}
@@ -238,7 +244,9 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
                     {dayLabel(mess.createdAt)}
                   </div>
                 )}
-                {mess.sender==userData._id
+                {mess.type==="call"
+                  ? <CallLogMessage log={mess} iAmCaller={mess.sender==userData._id} canCallBack={isOnline && !inCall} onCallBack={()=>startCall(selectedUser, mess.call.kind)}/>
+                  : mess.sender==userData._id
                   ? <SenderMessage image={mess.image} message={mess.message} status={mess.status} deleted={mess.deleted} createdAt={mess.createdAt} onDelete={()=>handleDelete(mess._id)}/>
                   : <ReceiverMessage image={mess.image} message={mess.message} deleted={mess.deleted} createdAt={mess.createdAt}/>}
               </React.Fragment>
@@ -249,9 +257,17 @@ let result = await axios.post(`${serverUrl}/api/message/send/${selectedUser._id}
       </div>
       }
       {!selectedUser && 
-      <div className='w-full h-full flex flex-col justify-center items-center'> 
-        <h1 className='text-gray-700 font-bold text-[50px]'>Welcome to chathive</h1>
-        <span className='text-gray-700 font-semibold text-[30px]'>chat friendly !</span>
+      <div className='w-full h-full flex flex-col justify-center items-center gap-[14px] text-center px-[20px]'>
+        <div className='w-[110px] h-[110px] rounded-full bg-primary flex items-center justify-center shadow-lg'>
+          <IoChatbubbles className='w-[56px] h-[56px] text-white'/>
+        </div>
+        <h1 className='text-gray-700 font-bold text-[42px]'>Welcome to ChatHive</h1>
+        <span className='text-gray-500 font-medium text-[20px]'>Left side se kisi ko chun kar baat shuru karo</span>
+        <div className='flex flex-wrap justify-center gap-[10px] mt-[10px]'>
+          {['Real-time chat','Voice & video calls','Seen ticks','Image sharing'].map((t)=>(
+            <span key={t} className='bg-white text-primary-dark text-[14px] font-medium px-[14px] py-[6px] rounded-full shadow'>{t}</span>
+          ))}
+        </div>
         </div>}
         {selectedUser && <div className='w-full lg:w-[70%] h-[100px] fixed bottom-[20px]
          flex justify-center items-center'>

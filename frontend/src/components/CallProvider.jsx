@@ -31,6 +31,8 @@ const buildIceServers = () => {
   return servers;
 };
 
+const callWord = (type) => (type === "video" ? "video" : "voice");
+
 const fmt = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -85,17 +87,20 @@ function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, 
   const showRemoteVideo = isVideo && remoteStream;
 
   const avatarBlock = (
-    <div className="flex flex-col items-center gap-[16px]">
-      <div className={`w-[140px] h-[140px] rounded-full overflow-hidden bg-white shadow-lg ${call.status !== "connected" ? "animate-pulse" : ""}`}>
-        <img src={call.peer.image || dp} alt="" className="w-full h-full object-cover" />
+    <div className="flex flex-col items-center gap-[22px]">
+      <div className="relative">
+        {call.status !== "connected" && <span className="absolute inset-0 rounded-full bg-white/25 animate-ping" />}
+        <div className="relative w-[150px] h-[150px] rounded-full overflow-hidden bg-white shadow-2xl ring-4 ring-white/30">
+          <img src={call.peer.image || dp} alt="" className="w-full h-full object-cover" />
+        </div>
       </div>
-      <h2 className="text-[28px] font-semibold">{name}</h2>
+      <h2 className="text-[30px] font-semibold tracking-wide">{name}</h2>
     </div>
   );
 
   if (call.status === "incoming") {
     return (
-      <div data-testid="incoming-call" className="fixed inset-0 z-[900] bg-black/85 text-white flex flex-col items-center justify-center gap-[30px]">
+      <div data-testid="incoming-call" className="fixed inset-0 z-[900] bg-gradient-to-b from-primary-dark via-gray-900 to-black text-white flex flex-col items-center justify-center gap-[30px]">
         {avatarBlock}
         <p className="text-[20px] opacity-90">Incoming {isVideo ? "video" : "voice"} call...</p>
         <div className="flex gap-[50px] mt-[10px]">
@@ -113,7 +118,7 @@ function CallScreen({ call, localStream, remoteStream, muted, camOff, onAccept, 
   const statusText = call.status === "calling" ? "Calling..." : "Connecting...";
 
   return (
-    <div data-testid="active-call" className="fixed inset-0 z-[900] bg-gray-900 text-white flex flex-col items-center justify-center overflow-hidden">
+    <div data-testid="active-call" className="fixed inset-0 z-[900] bg-gradient-to-b from-primary-dark via-gray-900 to-black text-white flex flex-col items-center justify-center overflow-hidden">
       {showRemoteVideo && (
         <video data-testid="remote-video" ref={bind(remoteStream)} autoPlay playsInline className="absolute inset-0 w-full h-full object-cover" />
       )}
@@ -341,7 +346,7 @@ export function CallProvider({ children }) {
       setCall({ peer, type, status: "incoming" });
       startRingtone();
       if (document.visibilityState !== "visible" && typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification(`Incoming ${type} call`, { body: peer.name || peer.userName }); } catch (e) { console.log(e); }
+        try { new Notification(`Incoming ${callWord(type)} call`, { body: peer.name || peer.userName }); } catch (e) { console.log(e); }
       }
     };
 
@@ -379,7 +384,7 @@ export function CallProvider({ children }) {
     const onEnded = ({ from }) => {
       if (!isCurrentPeer(from)) return;
       const c = callRef.current;
-      cleanup(c.status === "incoming" ? `Missed ${c.type} call from ${peerName(c)}` : `Call ended${durationText()}`);
+      cleanup(c.status === "incoming" ? `Missed ${callWord(c.type)} call from ${peerName(c)}` : `Call ended${durationText()}`);
     };
 
     const onUnavailable = ({ to }) => {

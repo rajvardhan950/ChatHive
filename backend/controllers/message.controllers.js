@@ -108,6 +108,9 @@ export const deleteMessage = async (req, res) => {
 
     const msg = await Message.findById(id);
     if (!msg) return res.status(404).json({ message: "Message not found" });
+    if (msg.type === "call") {
+      return res.status(400).json({ message: "Call history delete nahi ho sakti" });
+    }
     if (String(msg.sender) !== String(req.userId)) {
       return res.status(403).json({ message: "You can delete only your own messages" });
     }

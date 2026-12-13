@@ -42,7 +42,7 @@ function Login() {
          shadow-gray-400 shadow-lg flex flex-col gap-[10px] ' >
           <div className='w-full h-[200px] bg-primary rounded-b-[30%] 
            shadow-gray-400 shadow-lg flex items-center justify-center'>
-            <h1 className='text-gray-600 font-bold text-[30px]'>Login to <span
+            <h1 className='text-green-100 font-bold text-[30px]'>Login to <span
             className='text-white'>chathive</span></h1>
           </div>
 
@@ -63,9 +63,9 @@ function Login() {
               </div>
 {err && <p className='text-red-500'>{"*" + err}</p>}
               <button className='px-[20px] py-[10px] bg-primary rounded-2xl
-              shadow-gray-400 shadow-lg text-[20px] w-[200px] mt-[20px] font-semibold
+              shadow-gray-400 shadow-lg text-[20px] w-[200px] mt-[20px] font-semibold text-white
               hover:shadow-inner'>{loading?"Loading...":"Login"}</button>
-              <p className='cursor-pointer' onClick={()=>navigate("/signup")}>Want create a new account ?
+              <p className='cursor-pointer' onClick={()=>navigate("/signup")}>Want to create a new account? 
                  <span className='text-primary font-semi-bold'>signup</span></p>
           </form>
          </div>

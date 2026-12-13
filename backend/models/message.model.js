@@ -28,6 +28,18 @@ const messageSchema = new mongoose.Schema(
       enum: ["sent", "delivered", "seen"],
       default: "sent",
     },
+    // text message ya call history ki entry
+    type: {
+      type: String,
+      enum: ["text", "call"],
+      default: "text",
+    },
+    // sirf type="call" ke liye
+    call: {
+      kind: { type: String, enum: ["audio", "video"] },
+      outcome: { type: String, enum: ["ended", "missed", "declined"] },
+      duration: { type: Number }, // seconds
+    },
     // "delete for everyone" ke liye soft delete
     deleted: {
       type: Boolean,

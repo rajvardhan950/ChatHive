@@ -50,7 +50,7 @@ function SignUp() {
           className="w-full h-[200px]  rounded-b-[30%] bg-primary
            shadow-gray-400 shadow-lg flex items-center justify-center"
         >
-          <h1 className="text-gray-600 font-bold text-[30px]">
+          <h1 className="text-green-100 font-bold text-[30px]">
             welcome to <span className="text-white">chathive</span>
           </h1>
         </div>
@@ -104,7 +104,7 @@ function SignUp() {
 
           <button
             className="px-[20px] py-[10px] bg-primary rounded-2xl
-              shadow-gray-400 shadow-lg text-[20px] w-[200px] mt-[20px] font-semibold
+              shadow-gray-400 shadow-lg text-[20px] w-[200px] mt-[20px] font-semibold text-white
               hover:shadow-inner"
             disabled={loading}
           >

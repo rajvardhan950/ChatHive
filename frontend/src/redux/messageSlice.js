@@ -10,6 +10,8 @@ const messageSlice = createSlice({
       state.messages = action.payload;
     },
     addMessage: (state, action) => {
+      // same message dobara na judey (realtime + fetch ek saath aaye to)
+      if (state.messages.some((m) => m._id === action.payload._id)) return;
       state.messages.push(action.payload);
     },
     // ek message ko update karo (jaise delete hone par)
